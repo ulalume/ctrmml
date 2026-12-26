@@ -143,11 +143,7 @@ void Input::parse_error(const char* msg)
  */
 void Input::parse_warning(const char* msg)
 {
-	parse_warning(get_reference(), msg);
-}
-
-void Input::parse_warning(std::shared_ptr<InputRef> ref, const char* msg)
-{
+	std::shared_ptr<InputRef> ref = get_reference();
 	std::cerr << *ref << ": " << msg << "\n";
 	std::cerr << ref->get_line_contents() << std::endl;
 }

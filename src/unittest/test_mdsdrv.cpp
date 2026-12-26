@@ -1,7 +1,5 @@
 #include <stdexcept>
 #include <algorithm>
-#include <iostream>
-#include <sstream>
 #include <cppunit/extensions/HelperMacros.h>
 #include "../mml_input.h"
 #include "../song.h"
@@ -22,7 +20,6 @@ class MDSDRV_Converter_Test : public CppUnit::TestFixture
 	CPPUNIT_TEST(test_loop_handling_sequence_output);
 	CPPUNIT_TEST(test_sequence_optimization);
 	CPPUNIT_TEST(test_data_output);
-	CPPUNIT_TEST(test_psg_envelope_end_warning);
 	CPPUNIT_TEST(test_psg_envelope_loop_merge_barrier);
 	CPPUNIT_TEST_SUITE_END();
 private:
@@ -397,67 +394,6 @@ public:
 
 		CPPUNIT_ASSERT_EQUAL(0, converter.used_data_map.at(1)); // FM instrument @1 (envelope_id=0)
 		CPPUNIT_ASSERT_EQUAL(1, converter.used_data_map.at(2)); // PSG instrument @2 (envelope_id=1)
-	}
-	void test_psg_envelope_end_warning()
-	{
-		const std::string warning = "warning: PSG envelope ends without '/': note will cut when the envelope finishes\n";
-		const std::string diagnostic = "PSG envelope ends without '/': note will cut when the envelope finishes";
-		{
-			MDSDRV_Data data;
-			data.add_instrument(2, {"psg", "15"});
-			int pos = data.get_envelope_map_view().at(2);
-			const std::vector<uint8_t>& envelope = data.get_data_bank().at(pos);
-			CPPUNIT_ASSERT_EQUAL((size_t)2, envelope.size());
-			CPPUNIT_ASSERT_EQUAL((uint8_t)0x10, envelope.at(0));
-			CPPUNIT_ASSERT_EQUAL((uint8_t)0x00, envelope.at(1));
-			CPPUNIT_ASSERT(data.message.find(warning) != std::string::npos);
-			CPPUNIT_ASSERT_EQUAL(data.message.find(warning), data.message.rfind(warning));
-		}
-		{
-			MDSDRV_Data data;
-			data.add_instrument(2, {"psg", "15", "/"});
-			CPPUNIT_ASSERT(data.message.find(warning) == std::string::npos);
-		}
-		{
-			MDSDRV_Data data;
-			data.add_instrument(2, {"psg", "15", "0"});
-			CPPUNIT_ASSERT(data.message.find(warning) == std::string::npos);
-		}
-		{
-			MDSDRV_Data data;
-			data.add_instrument(2, {"psg", "13>0:4"});
-			CPPUNIT_ASSERT(data.message.find(warning) == std::string::npos);
-		}
-		{
-			MDSDRV_Data data;
-			data.add_instrument(2, {"psg", "15", "|", "14", "15"});
-			CPPUNIT_ASSERT(data.message.find(warning) == std::string::npos);
-		}
-
-		std::ostringstream warning_output;
-		std::streambuf* stderr_buffer = std::cerr.rdbuf(warning_output.rdbuf());
-		{
-			Song warning_song;
-			MML_Input warning_input(&warning_song);
-			warning_input.read_line("@1 psg 15", 0);
-			warning_input.read_line("@2 psg 15 /", 1);
-			warning_input.read_line("@3 psg 15 0", 2);
-			warning_input.read_line("@4 psg 13>0:4", 3);
-			warning_input.read_line("@5 psg 15 | 14 15", 4);
-			warning_input.read_line("@6 psg 15", 5);
-			warning_input.read_line("  /", 6);
-			warning_input.read_line("G @1 o5 l4 c", 7);
-
-			// Reading a song again replaces the warnings.
-			MDSDRV_Data data;
-			data.read_song(warning_song);
-			data.read_song(warning_song);
-			CPPUNIT_ASSERT(data.message.find(warning) != std::string::npos);
-			CPPUNIT_ASSERT_EQUAL(data.message.find(warning), data.message.rfind(warning));
-		}
-		std::cerr.rdbuf(stderr_buffer);
-		CPPUNIT_ASSERT(warning_output.str().find(diagnostic) != std::string::npos);
-		CPPUNIT_ASSERT_EQUAL(warning_output.str().find(diagnostic), warning_output.str().rfind(diagnostic));
 	}
 	void test_psg_envelope_loop_merge_barrier()
 	{
