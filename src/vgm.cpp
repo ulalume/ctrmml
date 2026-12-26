@@ -192,7 +192,7 @@ void VGM_Writer::stop()
 	add_delay();
 	*buffer_pos++ = 0x66;
 	poke32(0x18, sample_count);
-	if(loop_sample)
+	if(peek32(0x1c)) // the loop can start at sample 0
 		poke32(0x20, sample_count - loop_sample);
 	completed = 1;
 }

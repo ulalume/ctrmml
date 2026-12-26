@@ -6,6 +6,9 @@ class VGM_Writer_Test : public CppUnit::TestFixture
 {
 	CPPUNIT_TEST_SUITE(VGM_Writer_Test);
 	CPPUNIT_TEST(test_vgm_output);
+	CPPUNIT_TEST(test_no_loop);
+	CPPUNIT_TEST(test_loop_from_start);
+	CPPUNIT_TEST(test_loop_after_intro);
 	CPPUNIT_TEST_SUITE_END();
 public:
 	void setUp()
@@ -39,6 +42,37 @@ public:
 		vgm.write_tag();
 		// verify sample count (1.5*1000000)
 		CPPUNIT_ASSERT_EQUAL((uint32_t) 1500000, vgm.peek32(0x18));
+	}
+	void test_no_loop()
+	{
+		auto vgm = VGM_Writer("", 0x61, 0x80);
+		vgm.write(0x50, 0, 0, 0x90);
+		vgm.delay(1000);
+		vgm.stop();
+		CPPUNIT_ASSERT_EQUAL((uint32_t) 0, vgm.peek32(0x1c));
+		CPPUNIT_ASSERT_EQUAL((uint32_t) 0, vgm.peek32(0x20));
+	}
+	void test_loop_from_start()
+	{
+		auto vgm = VGM_Writer("", 0x61, 0x80);
+		vgm.set_loop();
+		vgm.write(0x50, 0, 0, 0x90);
+		vgm.delay(1000);
+		vgm.stop();
+		CPPUNIT_ASSERT_EQUAL((uint32_t) 0x80 - 0x1c, vgm.peek32(0x1c));
+		CPPUNIT_ASSERT_EQUAL((uint32_t) 1000, vgm.peek32(0x20));
+	}
+	void test_loop_after_intro()
+	{
+		auto vgm = VGM_Writer("", 0x61, 0x80);
+		vgm.write(0x50, 0, 0, 0x90);
+		vgm.delay(300);
+		vgm.set_loop();
+		vgm.write(0x50, 0, 0, 0x9f);
+		vgm.delay(1000);
+		vgm.stop();
+		CPPUNIT_ASSERT_EQUAL((uint32_t) 1300, vgm.peek32(0x18));
+		CPPUNIT_ASSERT_EQUAL((uint32_t) 1000, vgm.peek32(0x20));
 	}
 };
 
