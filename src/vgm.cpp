@@ -40,7 +40,10 @@ VGM_Writer::VGM_Writer(const char* filename, int version, int header_size)
 	completed(0),
 	curr_delay(0),
 	sample_count(0),
-	loop_sample(0)
+	loop_sample(0),
+	dac_loop(0),
+	dac_command(0),
+	has_stream_data(false)
 {
 	// create initial buffer
 	buffer = (uint8_t*) std::calloc(initial_buffer_alloc, sizeof(uint8_t));
@@ -79,7 +82,13 @@ void VGM_Writer::write(uint8_t command, uint16_t port, uint16_t reg, uint16_t da
 	reserve(100);
 	add_delay();
 
-	if(command == 0xe1) // C352
+	if(command == 0x52 && port == 0 && reg == 0x2a && !has_stream_data) // YM2612 DAC
+	{
+		dac_command = get_position();
+		*buffer_pos++ = 0x80;
+		dac_data.push_back(data);
+	}
+	else if(command == 0xe1) // C352
 	{
 		*buffer_pos++ = command;
 		*buffer_pos++ = reg>>8;
@@ -162,6 +171,7 @@ void VGM_Writer::set_loop()
 {
 	add_delay();
 	loop_sample = sample_count;
+	dac_loop = dac_data.size();
 	poke32(0x1c, get_position()-0x1c);
 }
 
@@ -173,6 +183,8 @@ void VGM_Writer::datablock(uint8_t dbtype, uint32_t dbsize, const uint8_t* db, u
 {
 	reserve(dbsize + 100);
 	add_delay();
+	if(dbtype == 0)
+		has_stream_data = true;
 	add_datablockcmd(dbtype, dbsize | flags, maxsize, offset);
 	for(uint32_t i = 0; i < dbsize; i++)
 	{
@@ -194,6 +206,7 @@ void VGM_Writer::stop()
 	poke32(0x18, sample_count);
 	if(peek32(0x1c)) // the loop can start at sample 0
 		poke32(0x20, sample_count - loop_sample);
+	insert_dac_data();
 	completed = 1;
 }
 
@@ -313,14 +326,24 @@ void VGM_Writer::add_datablockcmd(uint8_t dtype, uint32_t size, uint32_t romsize
 	my_memcpy((uint32_t*)&offset,4);
 }
 
+//! Writes the delay before the next command.
 void VGM_Writer::add_delay()
 {
+	uint32_t last_dac_command = dac_command;
+	dac_command = 0;
+
 	if(curr_delay >= 1)
 	{
 		int delay = std::floor(curr_delay);
 		curr_delay -= delay;
 
 		sample_count += delay;
+		if(last_dac_command && delay < 16)
+		{
+			buffer[last_dac_command] += delay;
+			return;
+		}
+
 		int commandcount = delay/65535;
 		uint16_t finalcommand = delay%65535;
 
@@ -342,6 +365,36 @@ void VGM_Writer::add_delay()
 			*buffer_pos++ = 0x70 + finalcommand-1;
 		}
 	}
+}
+
+//! Inserts bytes and moves those after them.
+void VGM_Writer::insert(uint32_t position, const std::vector<uint8_t>& bytes)
+{
+	reserve(bytes.size() + 100);
+	std::memmove(buffer + position + bytes.size(), buffer + position, get_position() - position);
+	std::memcpy(buffer + position, bytes.data(), bytes.size());
+	buffer_pos += bytes.size();
+}
+
+//! Adds the data of the 0x8n commands to the song.
+void VGM_Writer::insert_dac_data()
+{
+	if(dac_data.empty())
+		return;
+
+	uint32_t size = dac_data.size();
+	if(peek32(0x1c))
+	{
+		// The loop starts with the data that belongs to it.
+		if(dac_loop < size)
+			insert(0x1c + peek32(0x1c), {0xe0, (uint8_t)dac_loop, (uint8_t)(dac_loop >> 8),
+				(uint8_t)(dac_loop >> 16), (uint8_t)(dac_loop >> 24)});
+		poke32(0x1c, peek32(0x1c) + 7 + size);
+	}
+	dac_data.insert(dac_data.begin(), {0x67, 0x66, 0x00, (uint8_t)size, (uint8_t)(size >> 8),
+		(uint8_t)(size >> 16), (uint8_t)(size >> 24)});
+	insert(0x34 + peek32(0x34), dac_data);
+	dac_data.clear();
 }
 
 void VGM_Writer::add_gd3(const char* s)

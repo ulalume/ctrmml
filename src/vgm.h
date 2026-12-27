@@ -52,6 +52,10 @@ class VGM_Interface
 		virtual void stop();
 
 		//! Add a datablock
+		/*!
+		 *  The data of DAC streams (type 0) has to come before the first
+		 *  write to the DAC of the YM2612.
+		 */
 		virtual void datablock(
 			uint8_t dbtype,
 			uint32_t dbsize,
@@ -116,6 +120,8 @@ class VGM_Writer : public VGM_Interface
 		void add_delay();
 		void add_gd3(const char* s);
 		void reserve(uint32_t bytes);
+		void insert(uint32_t position, const std::vector<uint8_t>& bytes);
+		void insert_dac_data();
 
 		std::string filename;
 		bool completed;
@@ -125,6 +131,14 @@ class VGM_Writer : public VGM_Interface
 		double curr_delay;
 		uint32_t sample_count;
 		uint32_t loop_sample;
+		//! The values for the DAC of the YM2612, which 0x8n commands write in order.
+		std::vector<uint8_t> dac_data;
+		//! Size of dac_data at the loop point.
+		uint32_t dac_loop;
+		//! Position of the last command if it is an 0x8n command without a delay, or 0.
+		uint32_t dac_command;
+		//! DAC streams have their own data, so that writes to the DAC stay as they are.
+		bool has_stream_data;
 };
 
 #endif
