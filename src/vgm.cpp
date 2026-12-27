@@ -119,6 +119,8 @@ void VGM_Writer::write(uint8_t command, uint16_t port, uint16_t reg, uint16_t da
 //! DAC stream setup
 void VGM_Writer::dac_setup(uint8_t sid, uint8_t chip_id, uint32_t port, uint32_t reg, uint8_t db_id)
 {
+	if(db_id == 0 && !has_stream_data)
+		return;
 	reserve(100);
 	add_delay();
 	*buffer_pos++ = 0x90;
@@ -181,10 +183,14 @@ void VGM_Writer::set_loop()
  */
 void VGM_Writer::datablock(uint8_t dbtype, uint32_t dbsize, const uint8_t* db, uint32_t maxsize, uint32_t mask, uint32_t flags, uint32_t offset)
 {
+	if(dbtype == 0)
+	{
+		if(!dbsize)
+			return;
+		has_stream_data = true;
+	}
 	reserve(dbsize + 100);
 	add_delay();
-	if(dbtype == 0)
-		has_stream_data = true;
 	add_datablockcmd(dbtype, dbsize | flags, maxsize, offset);
 	for(uint32_t i = 0; i < dbsize; i++)
 	{
@@ -320,6 +326,11 @@ void VGM_Writer::add_datablockcmd(uint8_t dtype, uint32_t size, uint32_t romsize
 	*buffer_pos++ = 0x67;
 	*buffer_pos++ = 0x66;
 	*buffer_pos++ = dtype;
+	if(dtype < 0x80) // stream data
+	{
+		my_memcpy((uint32_t*)&size,4);
+		return;
+	}
 	size += 8;
 	my_memcpy((uint32_t*)&size,4);
 	my_memcpy((uint32_t*)&romsize,4);

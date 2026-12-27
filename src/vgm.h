@@ -53,7 +53,9 @@ class VGM_Interface
 
 		//! Add a datablock
 		/*!
-		 *  The data of DAC streams (type 0) has to come before the first
+		 *  \p maxsize and \p offset are written for ROM blocks (type 0x80 and
+		 *  up) only. The data of DAC streams (type 0) has to come before
+		 *  dac_setup(), which does nothing without it, and before the first
 		 *  write to the DAC of the YM2612.
 		 */
 		virtual void datablock(

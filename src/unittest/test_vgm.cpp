@@ -10,6 +10,8 @@ class VGM_Writer_Test : public CppUnit::TestFixture
 	CPPUNIT_TEST(test_dac_data);
 	CPPUNIT_TEST(test_dac_data_before_loop);
 	CPPUNIT_TEST(test_dac_with_stream_data);
+	CPPUNIT_TEST(test_empty_stream);
+	CPPUNIT_TEST(test_datablock);
 	CPPUNIT_TEST(test_no_loop);
 	CPPUNIT_TEST(test_loop_from_start);
 	CPPUNIT_TEST(test_loop_after_intro);
@@ -101,13 +103,42 @@ public:
 		auto vgm = VGM_Writer("", 0x61, 0x80);
 		const uint8_t data[1] = {0x80};
 		vgm.datablock(0, 1, data, 1);
-		uint32_t start = vgm.get_position() - 0x80;
 		vgm.write(0x52, 0, 0x2a, 0x11);
 		vgm.delay(1);
 		vgm.stop();
-		auto bytes = body(vgm);
-		std::vector<uint8_t> expected = {0x52, 0x2a, 0x11, 0x70, 0x66};
-		CPPUNIT_ASSERT(expected == std::vector<uint8_t>(bytes.begin() + start, bytes.end()));
+		std::vector<uint8_t> expected = {
+			0x67, 0x66, 0x00, 1, 0, 0, 0, 0x80, 0x52, 0x2a, 0x11, 0x70, 0x66
+		};
+		CPPUNIT_ASSERT(expected == body(vgm));
+	}
+	void test_empty_stream()
+	{
+		auto vgm = VGM_Writer("", 0x61, 0x80);
+		vgm.datablock(0, 0, nullptr, 0x1000);
+		vgm.dac_setup(0, 2, 0, 0x2a, 0);
+		vgm.stop();
+		CPPUNIT_ASSERT(std::vector<uint8_t>{0x66} == body(vgm));
+		auto vgm2 = VGM_Writer("", 0x61, 0x80);
+		const uint8_t data[1] = {0x80};
+		vgm2.datablock(0, 1, data, 0x1000);
+		vgm2.dac_setup(0, 2, 0, 0x2a, 0);
+		vgm2.stop();
+		std::vector<uint8_t> expected = {
+			0x67, 0x66, 0x00, 1, 0, 0, 0, 0x80, 0x90, 0, 2, 0, 0x2a, 0x91, 0, 0, 1, 0, 0x66
+		};
+		CPPUNIT_ASSERT(expected == body(vgm2));
+	}
+	void test_datablock()
+	{
+		auto vgm = VGM_Writer("", 0x61, 0x80);
+		const uint8_t data[2] = {0x11, 0x22};
+		vgm.datablock(0x00, 2, data, 0x1000, -1, 0, 0x30);
+		vgm.datablock(0x81, 2, data, 0x1000, -1, 0, 0x30);
+		std::vector<uint8_t> expected = {
+			0x67, 0x66, 0x00, 2, 0, 0, 0, 0x11, 0x22,
+			0x67, 0x66, 0x81, 10, 0, 0, 0, 0x00, 0x10, 0, 0, 0x30, 0, 0, 0, 0x11, 0x22
+		};
+		CPPUNIT_ASSERT(expected == body(vgm));
 	}
 	void test_long_tags()
 	{
