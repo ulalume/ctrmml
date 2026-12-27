@@ -6,6 +6,7 @@ class VGM_Writer_Test : public CppUnit::TestFixture
 {
 	CPPUNIT_TEST_SUITE(VGM_Writer_Test);
 	CPPUNIT_TEST(test_vgm_output);
+	CPPUNIT_TEST(test_long_tags);
 	CPPUNIT_TEST(test_no_loop);
 	CPPUNIT_TEST(test_loop_from_start);
 	CPPUNIT_TEST(test_loop_after_intro);
@@ -42,6 +43,21 @@ public:
 		vgm.write_tag();
 		// verify sample count (1.5*1000000)
 		CPPUNIT_ASSERT_EQUAL((uint32_t) 1500000, vgm.peek32(0x18));
+	}
+	void test_long_tags()
+	{
+		std::string text(300, 'x');
+		auto vgm = VGM_Writer("");
+		while(vgm.get_position() < 99900)
+			vgm.write(0x50, 0, 0, 0x9f);
+		vgm.stop();
+		vgm.write_tag({text, text, text, text, text, text, text, text, text, text, text});
+		// 11 strings of 256 characters and a terminator
+		uint32_t tag = 0x14 + vgm.peek32(0x14);
+		CPPUNIT_ASSERT_EQUAL((uint32_t) 11 * 257 * 2, vgm.peek32(tag + 8));
+		CPPUNIT_ASSERT_EQUAL(tag + 12 + 11 * 257 * 2, vgm.get_position());
+		for(int i = 1; i <= 11; i++)
+			CPPUNIT_ASSERT_EQUAL((uint16_t) 0, vgm.peek16(tag + 12 + i * 257 * 2 - 2));
 	}
 	void test_no_loop()
 	{

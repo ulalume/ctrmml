@@ -69,8 +69,8 @@ VGM_Writer::~VGM_Writer()
 		std::cout << "Writing " << filename << "...\n";
 		auto output = std::ofstream(filename, std::ios::binary);
 		output.write((char*)buffer, get_position());
-		std::free(buffer);
 	}
+	std::free(buffer);
 }
 
 //! Write a command.
@@ -218,7 +218,7 @@ void VGM_Writer::poke8(uint32_t offset, uint8_t data)
 //! Write GD3 tags. Only call this after calling VGM_Writer::stop().
 void VGM_Writer::write_tag(const VGM_Tag& tag)
 {
-	reserve(2000);
+	reserve(12 + 11 * 257 * 2); // 11 strings of up to 256 characters
 	std::time_t t;
 	std::time(&t);
 	std::tm* tm = std::localtime(&t);
@@ -384,6 +384,8 @@ void VGM_Writer::reserve(uint32_t bytes)
 		temp = (uint8_t*)realloc(buffer,buffer_alloc*2);
 		if(temp)
 		{
+			// The bytes after buffer_pos are always zero.
+			std::memset(temp + buffer_alloc, 0, buffer_alloc);
 			buffer_alloc *= 2;
 			buffer_pos = temp+get_position();
 			buffer = temp;
