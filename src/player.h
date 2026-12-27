@@ -244,4 +244,6 @@ class Song_Validator
 		std::map<uint16_t,Track_Validator> track_map;
 };
 
+uint32_t get_loop_cycle(Song& song);
+
 #endif

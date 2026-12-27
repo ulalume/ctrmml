@@ -6,6 +6,7 @@
 #include "song.h"
 #include "vgm.h"
 #include "driver.h"
+#include "player.h"
 #include "track.h"
 #include "stringf.h"
 #include "platform/mdsdrv.h"
@@ -416,8 +417,12 @@ static inline VGM_Tag get_tags(Song& song)
 	return tag;
 }
 
+//! The longest loop, in samples, that is written to line up channels with loops of different lengths.
+static const double max_loop_time = 600 * 44100.;
+
 std::vector<uint8_t> Platform::vgm_export(Song& song, unsigned int max_seconds, unsigned int num_loops) const
 {
+	uint64_t loop_ticks = (uint64_t)get_loop_cycle(song) * num_loops;
 	VGM_Writer vgm("", 0x61, 0x100);
 	auto driver = song.get_platform()->get_driver(44100, &vgm);
 	unsigned long max_time = max_seconds * 44100;
@@ -425,12 +430,32 @@ std::vector<uint8_t> Platform::vgm_export(Song& song, unsigned int max_seconds, 
 	double elapsed_time = 0;
 	double delta = 0;
 	bool looped_or_finished = 0;
+	bool channels_looped = 0;
+	uint32_t loop_position = 0;
+	uint32_t start_ticks = 0;
+	double start_time = 0;
 	while(elapsed_time < max_time)
 	{
 		vgm.delay(delta);
 		delta = driver->play_step();
+		// The loop point moves if a channel has more than one.
+		if(vgm.peek32(0x1c) != loop_position)
+		{
+			channels_looped = 0;
+			loop_position = vgm.peek32(0x1c);
+			start_ticks = driver->get_player_ticks();
+			start_time = elapsed_time;
+		}
+		uint32_t ticks = driver->get_player_ticks() - start_ticks;
+		if(!channels_looped && driver->get_loop_count() >= (int)num_loops)
+		{
+			channels_looped = 1;
+			// The rest of the loop is taken to be as fast as this part.
+			if(ticks < loop_ticks && (elapsed_time - start_time) / ticks * loop_ticks > max_loop_time)
+				loop_ticks = ticks;
+		}
 		elapsed_time += delta;
-		if(!driver->is_playing() || driver->get_loop_count() >= (int)num_loops)
+		if(!driver->is_playing() || (channels_looped && ticks >= loop_ticks))
 		{
 			looped_or_finished = 1;
 			break;

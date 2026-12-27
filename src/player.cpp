@@ -972,3 +972,64 @@ const std::map<uint16_t,Track_Validator>& Song_Validator::get_track_map() const
 {
 	return track_map;
 }
+
+//! Plays a channel with its drum routines to get the length of its loop.
+class Loop_Player : public Player
+{
+	public:
+		Loop_Player(Song& song, Track& track, unsigned int max_ticks)
+			: Player(song, track), loop_time(0)
+		{
+			while(is_enabled() && get_play_time() <= max_ticks)
+				step_event();
+			if(is_enabled())
+				loop_time = UINT_MAX;
+		}
+
+		//! 0 without a loop, or UINT_MAX if the channel is longer than max_ticks.
+		unsigned int loop_time;
+
+	private:
+		bool loop_hook() override
+		{
+			return 0;
+		}
+		void end_hook() override
+		{
+			if(loop_play_time >= 0)
+				loop_time = get_play_time() - loop_play_time;
+		}
+};
+
+//! Gets the number of ticks after which the loops of all channels line up again.
+/*!
+ *  This is the least common multiple of their lengths.
+ *
+ *  \return 0 if no channel loops, or UINT32_MAX if a channel or the result is
+ *          longer than 10 million ticks.
+ *  \exception InputError if a channel can not be played.
+ */
+uint32_t get_loop_cycle(Song& song)
+{
+	const unsigned int max_ticks = 10000000;
+	uint64_t cycle = 0;
+	for(auto&& it : song.get_track_map())
+	{
+		if(it.first >= 16)
+			continue;
+		uint64_t length = Loop_Player(song, it.second, max_ticks).loop_time;
+		if(!length)
+			continue;
+		uint64_t divisor = length;
+		for(uint64_t rest = cycle; rest; )
+		{
+			uint64_t next = divisor % rest;
+			divisor = rest;
+			rest = next;
+		}
+		cycle = cycle ? cycle / divisor * length : length;
+		if(cycle > max_ticks)
+			return UINT32_MAX;
+	}
+	return cycle;
+}

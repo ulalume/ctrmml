@@ -91,6 +91,12 @@ class Platform
 		virtual const Format_List& get_export_formats() const;
 		virtual std::vector<uint8_t> get_export_data(Song& song, int format) const;
 	protected:
+		//! Plays the song into a VGM file.
+		/*!
+		 *  The loop of the file ends where the loops of all channels line up
+		 *  again. If that takes more than ten minutes, it ends as soon as each
+		 *  channel has looped.
+		 */
 		virtual std::vector<uint8_t> vgm_export(Song& song, unsigned int max_seconds = 3600, unsigned int num_loops = 1) const;
 };
 

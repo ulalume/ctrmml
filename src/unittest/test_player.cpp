@@ -21,6 +21,8 @@ class Player_Test : public CppUnit::TestFixture
 	CPPUNIT_TEST(test_quantize_play_tick);
 	CPPUNIT_TEST(test_early_release_play_tick);
 	CPPUNIT_TEST(test_skip_ticks);
+	CPPUNIT_TEST(test_loop_cycle);
+	CPPUNIT_TEST(test_loop_cycle_limit);
 	CPPUNIT_TEST_SUITE_END();
 private:
 	Song *song;
@@ -374,6 +376,31 @@ public:
 		CPPUNIT_ASSERT_EQUAL((unsigned int)30, player.get_play_time());
 		CPPUNIT_ASSERT_EQUAL(1, player.note_count);
 		CPPUNIT_ASSERT_EQUAL(1, player.rest_count);
+	}
+	void test_loop_cycle()
+	{
+		mml_input->read_line("A c1");
+		CPPUNIT_ASSERT_EQUAL((uint32_t)0, get_loop_cycle(*song));
+		mml_input->read_line("B c1 L c:24");
+		CPPUNIT_ASSERT_EQUAL((uint32_t)24, get_loop_cycle(*song));
+		mml_input->read_line("C L [c:6]6");
+		CPPUNIT_ASSERT_EQUAL((uint32_t)72, get_loop_cycle(*song));
+		// Drum routines can take time
+		mml_input->read_line("*20 r:4 c");
+		mml_input->read_line("D D20 L a:6 a:6");
+		CPPUNIT_ASSERT_EQUAL((uint32_t)360, get_loop_cycle(*song));
+		// Macros are left out, also when they are not valid
+		mml_input->read_line("*21 L c:7");
+		mml_input->read_line("*22 *23");
+		CPPUNIT_ASSERT_EQUAL((uint32_t)360, get_loop_cycle(*song));
+	}
+	void test_loop_cycle_limit()
+	{
+		mml_input->read_line("A L [c:65521]10");
+		mml_input->read_line("B L c:65519");
+		CPPUNIT_ASSERT_EQUAL(UINT32_MAX, get_loop_cycle(*song));
+		mml_input->read_line("C [[[[c:1]255]255]255]255");
+		CPPUNIT_ASSERT_EQUAL(UINT32_MAX, get_loop_cycle(*song));
 	}
 };
 

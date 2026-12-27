@@ -35,6 +35,9 @@ class MD_Driver_Test : public CppUnit::TestFixture
 	CPPUNIT_TEST_SUITE(MD_Driver_Test);
 	CPPUNIT_TEST(test_relink_new_sample);
 	CPPUNIT_TEST(test_vgm_loop);
+	CPPUNIT_TEST(test_vgm_loop_cycle);
+	CPPUNIT_TEST(test_vgm_loop_cycle_limit);
+	CPPUNIT_TEST(test_vgm_loop_moves);
 	CPPUNIT_TEST(test_vgm_loop_after_channel_end);
 	CPPUNIT_TEST(test_vgm_no_loop);
 	CPPUNIT_TEST_SUITE_END();
@@ -73,6 +76,24 @@ public:
 	{
 		check_vgm({"A t120 L c:48", "B L c:24"}, 48, 48);
 		check_vgm({"A t120 c:12 L c:48", "B c:36 L c:48"}, 84, 48);
+	}
+
+	void test_vgm_loop_cycle()
+	{
+		check_vgm({"A t120 L c:24", "B L c:36"}, 72, 72);
+		check_vgm({"A t120 L c:96", "B c:48 L c:48"}, 144, 96);
+	}
+
+	// The loops line up after 24 minutes.
+	void test_vgm_loop_cycle_limit()
+	{
+		check_vgm({"A t120 L c:41", "B L c:43", "C L c:40"}, 43, 43);
+	}
+
+	void test_vgm_loop_moves()
+	{
+		check_vgm({"A t120 c:24 L c:24 L c:24"}, 72, 24);
+		check_vgm({"A t120 c:24 L c:48 L c:24", "B L c:24"}, 96, 24);
 	}
 
 	void test_vgm_loop_after_channel_end()
