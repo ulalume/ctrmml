@@ -34,6 +34,9 @@ class MD_Driver_Test : public CppUnit::TestFixture
 {
 	CPPUNIT_TEST_SUITE(MD_Driver_Test);
 	CPPUNIT_TEST(test_relink_new_sample);
+	CPPUNIT_TEST(test_vgm_loop);
+	CPPUNIT_TEST(test_vgm_loop_after_channel_end);
+	CPPUNIT_TEST(test_vgm_no_loop);
 	CPPUNIT_TEST_SUITE_END();
 private:
 	static void read_song(Song& song, const char* sample)
@@ -50,7 +53,38 @@ private:
 			driver.play_step();
 	}
 
+	// Checks the ticks before the end and in the loop of a VGM file, at 48 ticks per second.
+	static void check_vgm(std::initializer_list<const char*> lines, uint32_t total, uint32_t loop)
+	{
+		Song song;
+		MML_Input input(&song);
+		for(auto&& line : lines)
+			input.read_line(line);
+		std::vector<uint8_t> vgm = song.get_platform()->get_export_data(song, 0);
+		auto samples = [&](unsigned int i) { return vgm[i] | (vgm[i+1] << 8) | (vgm[i+2] << 16) | (vgm[i+3] << 24); };
+		// Ticks are rounded to frames
+		CPPUNIT_ASSERT_DOUBLES_EQUAL(total / 48., samples(0x18) / 44100., 2 / 60.);
+		CPPUNIT_ASSERT_DOUBLES_EQUAL(loop / 48., samples(0x20) / 44100., 2 / 60.);
+		CPPUNIT_ASSERT_EQUAL(loop > 0, samples(0x1c) > 0);
+	}
+
 public:
+	void test_vgm_loop()
+	{
+		check_vgm({"A t120 L c:48", "B L c:24"}, 48, 48);
+		check_vgm({"A t120 c:12 L c:48", "B c:36 L c:48"}, 84, 48);
+	}
+
+	void test_vgm_loop_after_channel_end()
+	{
+		check_vgm({"A t120 c:96", "B L c:24"}, 120, 24);
+	}
+
+	void test_vgm_no_loop()
+	{
+		check_vgm({"A t120 c:96", "B c:24"}, 96, 0);
+	}
+
 	// After a relink to a song with a new sample, DAC streams play the new
 	// sample data, as they do when the new song is started at that tick.
 	void test_relink_new_sample()

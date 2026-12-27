@@ -1628,7 +1628,8 @@ double MD_Driver::play_step()
 		pcm_counter -= pcm_delta;
 		pcm.update();
 	}
-	if(loop_trigger && get_loop_count() == 0)
+	// Channels that loop can be past their first loop when the last of the others ends.
+	if(loop_trigger && is_playing() && get_loop_count() >= 0)
 	{
 		set_loop();
 		reset_loop_count();
